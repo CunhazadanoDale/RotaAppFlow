@@ -1,3 +1,4 @@
+import type { Session } from "@supabase/supabase-js";
 import {
   createContext,
   use,
@@ -6,7 +7,6 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/types/database";
@@ -86,22 +86,51 @@ export function SessionProvider({ children }: PropsWithChildren) {
       profile,
       isLoading,
       async signIn(email, password) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        return { error: error?.message ?? null };
+        try {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+
+          if (error) {
+            return { error: error.message ?? "Não foi possível entrar." };
+          }
+
+          return { error: null };
+        } catch (err) {
+          console.error("Erro ao autenticar no Supabase:", err);
+
+          const message = err instanceof Error ? err.message : String(err);
+          const friendlyMessage =
+            message.includes("fetch") || message.includes("ERR_NAME_NOT_RESOLVED")
+              ? "Não foi possível conectar ao Supabase. Verifique a URL do projeto, a chave anônima e sua conexão com a internet."
+              : message || "Não foi possível entrar.";
+
+          return { error: friendlyMessage };
+        }
       },
       async signUp({ name, email, password }) {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { name: name.trim(), role: "driver" } },
-        });
-        return {
-          error: error?.message ?? null,
-          needsConfirmation: !error && !data.session,
-        };
+        try {
+          const { data, error } = await supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: { data: { name: name.trim(), role: "driver" } },
+          });
+          return {
+            error: error?.message ?? null,
+            needsConfirmation: !error && !data.session,
+          };
+        } catch (err) {
+          console.error("Erro ao criar conta no Supabase:", err);
+          const message = err instanceof Error ? err.message : String(err);
+          return {
+            error:
+              message.includes("fetch") || message.includes("ERR_NAME_NOT_RESOLVED")
+                ? "Não foi possível conectar ao Supabase. Verifique a URL do projeto, a chave anônima e sua conexão com a internet."
+                : message || "Não foi possível criar a conta.",
+            needsConfirmation: false,
+          };
+        }
       },
       async updatePassword(password) {
         const { error } = await supabase.auth.updateUser({ password });
